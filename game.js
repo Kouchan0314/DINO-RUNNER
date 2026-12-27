@@ -1105,38 +1105,90 @@ for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
 window.addEventListener("blur", stopDuck);
 // Scores are shared only after an explicit click on the submit button.
 let rankingRequest = 0;
-const hasHost = location.hostname.endsWith(".github.io") ? false : ["http:", "https:"].includes(location.protocol);
+const serverBoard = {
+    async list(mode, difficulty) {
+        const response = await fetch(`/api/scores?mode=${mode}&difficulty=${difficulty}`, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok)
+            throw Error();
+        return response.json();
+    },
+    async submit(mode, difficulty, score) {
+        const response = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode, difficulty, score }), signal: AbortSignal.timeout(6000) });
+        if (!response.ok)
+            throw Error();
+        return response.json();
+    }
+};
+let activeBoard = null;
+let boardRequest;
+async function connectBoard() {
+    if (!["http:", "https:"].includes(location.protocol))
+        return null;
+    const response = await fetch("./firebase-config.json", { cache: "no-cache", signal: AbortSignal.timeout(5000) });
+    if (!response.ok && response.status !== 404)
+        throw Error();
+    const config = response.ok ? await response.json() : {};
+    if (!config.apiKey) {
+        return location.hostname.endsWith(".github.io") ? null : serverBoard;
+    }
+    if (!config.projectId || !config.appId)
+        throw Error();
+    const modulePath = "./firebase-leaderboard.js";
+    const { createLeaderboard } = await import(modulePath);
+    return createLeaderboard(config);
+}
 function renderRanks() {
     const id = ++rankingRequest;
     panel.innerHTML = `<h2>${tr("端末の記録", "Local scores")} · ${modeNames[mode][language]}</h2>
         <p>${ranking.join("　/　") || "—"}</p><h2>${tr("オンライン順位", "Online leaderboard")}</h2>
-        <div id="board"></div>`;
+        <div id="board" role="status"></div>`;
     if (mode === "practice") {
         $("board").textContent = tr("練習は対象外です。", "Practice is unranked.");
         return;
     }
-    if (!hasHost) {
-        offlineBoard();
+    $("board").textContent = tr("読み込み中…", "Loading…");
+    void openBoard(id);
+}
+async function openBoard(id) {
+    try {
+        boardRequest ??= connectBoard();
+        activeBoard = await boardRequest;
+    }
+    catch {
+        boardRequest = undefined;
+        showBoardError(id);
+        return;
+    }
+    if (tab !== 4 || id !== rankingRequest)
+        return;
+    if (!activeBoard) {
+        boardRequest = undefined;
+        $("board").textContent = tr("この版では端末内の順位を表示します。", "This version shows local rankings.");
         return;
     }
     const level = result?.mode === mode ? result.difficulty : difficulty;
     $("board").innerHTML = `<div class="choices">${["easy", "normal", "hard"].map(d => control("level-" + d, difficultyLabels[d][language], d === level)).join("")}</div><div id="scores"></div>`;
     const buttons = $("board").querySelectorAll("button");
     buttons.forEach(b => b.onclick = () => {
-        buttons.forEach(el => el.classList.toggle("active", el === b));
+        buttons.forEach(el => {
+            el.classList.toggle("active", el === b);
+            el.setAttribute("aria-pressed", String(el === b));
+        });
         void loadScores(b.dataset.action.slice(6), ++rankingRequest);
     });
     void loadScores(level, id);
 }
-function offlineBoard() {
-    $("board").textContent = tr("この版では端末内の順位を表示します。共有順位には専用サーバーが必要です。", "This version shows local rankings. Shared scores require the ranking server.");
+function showBoardError(id) {
+    if (tab !== 4 || id !== rankingRequest)
+        return;
+    $("board").textContent = tr("オンライン順位を取得できませんでした。", "Could not load online scores.");
+    $("board").insertAdjacentHTML("beforeend", control("tab-4", tr("再試行", "Retry")));
 }
 async function loadScores(level, id) {
+    $("scores").textContent = tr("読み込み中…", "Loading…");
     try {
-        const response = await fetch(`/api/scores?mode=${mode}&difficulty=${level}`, { signal: AbortSignal.timeout(5000) });
-        if (!response.ok)
-            throw Error();
-        const rows = await response.json();
+        const rows = await activeBoard.list(mode, level);
         if (tab !== 4 || id !== rankingRequest)
             return;
         const table = $("scores");
@@ -1154,28 +1206,23 @@ async function loadScores(level, id) {
         });
     }
     catch {
-        if (tab === 4 && id === rankingRequest)
-            offlineBoard();
+        showBoardError(id);
     }
 }
 async function submitScore() {
     const run = result;
-    if (!run || run.sent || !hasHost)
+    if (!run || run.sent || !activeBoard)
         return;
     run.sent = true;
     try {
-        const response = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: run.mode, difficulty: run.difficulty, score: run.score }), signal: AbortSignal.timeout(6000) });
-        if (!response.ok)
-            throw Error();
-        const { player } = await response.json();
-        notifyPlayer(tr("登録しました ", "Submitted ") + player);
+        const { player, improved } = await activeBoard.submit(run.mode, run.difficulty, run.score);
+        notifyPlayer((improved === false ? tr("登録済みのベストを維持 ", "Best unchanged ") : tr("登録しました ", "Submitted ")) + player);
     }
     catch {
         run.sent = false;
         notifyPlayer(tr("送信できませんでした", "Could not submit score"));
     }
-    if (tab === 4)
+    if (tab === 4 && dock.open && run === result)
         renderRanks();
 }
 function getDinoColor(skin) {

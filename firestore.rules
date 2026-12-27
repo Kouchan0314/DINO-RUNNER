@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // One anonymous personal best per mode and difficulty.
+    match /dinoBoards/{board}/scores/{uid} {
+      function validBoard() {
+        return board.matches('^(classic|survival|time|boss)_(easy|normal|hard)$');
+      }
+      function owner() {
+        return request.auth != null
+          && request.auth.token.firebase.sign_in_provider == 'anonymous'
+          && request.auth.uid == uid;
+      }
+      function validScore() {
+        let entry = request.resource.data;
+        return entry.keys().hasOnly(['score'])
+          && entry.score is int
+          && entry.score > 0
+          && entry.score <= (board.matches('^time_.*') ? 433 : 999999);
+      }
+      allow list: if validBoard() && request.query.limit != null && request.query.limit <= 10;
+      allow get: if validBoard() && owner();
+      allow create: if validBoard() && owner() && validScore();
+      allow update: if validBoard() && owner() && validScore()
+                    && request.resource.data.score > resource.data.score;
+    }
+  }
+}

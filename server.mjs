@@ -1,4 +1,4 @@
-// Node 24+, no external dependencies. Only the three game assets are public.
+// Node 24+, no external dependencies. Serve only the game assets and public Firebase web config.
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -9,6 +9,8 @@ const assets = new Map([
   ['/index.html', ['index.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
   ['/game.js', ['game.js', 'text/javascript']],
+  ["/firebase-config.json", ["firebase-config.json", "application/json"]],
+  ["/firebase-leaderboard.js", ["firebase-leaderboard.js", "text/javascript"]],
 ]);
 const db = new DatabaseSync(process.env.DINO_DB || 'scores.sqlite');
 db.exec(`CREATE TABLE IF NOT EXISTS scores (

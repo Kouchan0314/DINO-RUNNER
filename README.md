@@ -2,7 +2,7 @@
 
 **[ブラウザで遊ぶ / Play now](https://kouchan0314.github.io/DINO-RUNNER/)**
 
-日本語・英語対応のランゲームです。スマホやPCで5種類のゲームモードを楽しめます。GitHub Pages版は端末内のランキングに対応しています。
+日本語・英語対応のランゲームです。スマホやPCで5種類のゲームモードを楽しめます。端末内の記録はオフラインでも確認できます。
 
 This game was created based on (or, in other words, copied from) the Google Chrome dinosaur game.
 Coding: ChatGPT
@@ -24,7 +24,28 @@ Coding: ChatGPT
 - 「記録」のデイリーミッションは端末の午前0時に更新され、達成時に10コインずつ加算されます。100点達成で限定スキンが解放されます。
 - ゴーストは同じモード・難易度のベスト走行の動きを0.1秒単位で最大1時間分記録します。障害物の配置は走行ごとに変わります。
 
-## 共有ランキング
+## Firebase による共有ランキング
+
+GitHub Pages 版の「☰ メニュー」→「順位」から利用します。設定前はローカル順位だけを表示します。単体HTML版はオフライン専用です。
+
+### DINO RUNNER 専用の Firebase プロジェクトでの初期設定
+
+1. [プロジェクト設定](https://console.firebase.google.com/project/dino-runner-30427/settings/general) でウェブアプリ（`</>`）を登録します。Firebase Hosting は不要です。
+2. [Authentication](https://console.firebase.google.com/project/dino-runner-30427/authentication/providers) のログイン方法で「匿名」を有効にします。必要に応じて「設定」の承認済みドメインに `kouchan0314.github.io` を追加します。
+3. [Cloud Firestore](https://console.firebase.google.com/project/dino-runner-30427/firestore) で Standard エディションの `(default)` データベースを本番モードで作成します。
+4. [firestore.rules](firestore.rules) の全文を [Firestore のルール画面](https://console.firebase.google.com/project/dino-runner-30427/firestore/databases/-default-/rules) に貼り付けて「公開」します。他アプリと共有するデータベースの既存ルールは上書きしないでください。
+5. [firebase-config.json](firebase-config.json) にウェブアプリの公開用 `firebaseConfig` から `projectId`、`appId`、`apiKey` の3項目を設定します。ファイルは一般公開されます。サービスアカウントのJSON、秘密鍵、管理用トークンは入れないでください。
+6. Pages の反映後にゲームをリロードします。ゲームを完走し、順位画面でスコア送信を選び、別端末でも同じモードと難易度の順位に反映されるか確認してください。
+
+### 公開範囲
+
+順位は最大10件ずつ読み取れます。送信を選んだときだけ匿名認証し、モード・難易度ごとに自己ベスト1件を保存します。Firebase 匿名UIDは公開ドキュメントIDに使われ、画面には短縮IDが表示されます。ブラウザのデータを削除すると別IDになります。練習は対象外です。
+
+専用ルールは本人のスコアの作成・更新だけを許可し、練習・不正な範囲・低いスコアへの更新を拒否します。プレイ内容自体はサーバーで検証しないため、チート対策や利用回数制限は別途必要です。Firebase の利用枠を確認してください。
+
+## ローカルサーバーによる共有ランキング
+
+Firebase のウェブAPIキーが未設定の場合に利用できます。
 
 Node.js 24 以降で、このフォルダーから次を実行します。追加のパッケージは不要です。
 
