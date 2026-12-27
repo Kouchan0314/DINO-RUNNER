@@ -1,6 +1,21 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Only a public nickname is stored here. The scores remain keyed by the original UID.
+    match /dinoProfiles/{uid} {
+      function profileOwner() {
+        return request.auth != null
+          && request.auth.token.firebase.sign_in_provider == 'anonymous'
+          && request.auth.uid == uid;
+      }
+      allow get: if true;
+      allow create, update: if profileOwner()
+          && request.resource.data.keys().hasOnly(['name'])
+          && request.resource.data.name is string
+          && request.resource.data.name.matches('^[A-Za-z0-9ぁ-ゖァ-ヺー々一-鿿_-]{1,12}$');
+      allow delete: if profileOwner();
+    }
+
     // One anonymous personal best per mode and difficulty.
     match /dinoBoards/{board}/scores/{uid} {
       function validBoard() {

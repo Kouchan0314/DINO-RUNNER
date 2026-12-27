@@ -456,3 +456,91 @@ canvas { touch-action:none }
         width:min(94vw,calc((100dvh - 136px)*2.72))
     }
 }
+
+/* Player profile */
+#profile {
+    margin:auto;
+    width:min(410px,calc(100vw - 28px));
+    max-height:90dvh;
+    padding:clamp(18px,5vw,26px);
+    border:1px solid #7decff50;
+    border-radius:20px;
+    background:linear-gradient(150deg,#1a284b,#0c1229 75%);
+    box-shadow:0 18px 80px #03051abb;
+    color:var(--text-main);
+}
+#profile::backdrop {background:#04091ac9;backdrop-filter:blur(5px)}
+#profile h2 {margin:0;font-size:21px;outline:none}
+#profile p, #nameHelp {font-size:14px;color:#c4d5ed;line-height:1.6}
+#profile label {font-size:14px;font-weight:bold}
+#runnerName {
+    display:block;
+    width:100%;
+    background:#080f26;
+    font:inherit;
+    font-size:18px;
+    color:#fff;
+    border-radius:9px;
+    border:1px solid #7286aa;
+    padding:12px;
+    margin:6px 0;
+    user-select:text;
+}
+#runnerName:focus {outline:2px solid var(--cyan)}
+#profile #nameError {color:#ffbb9e}
+#nameError:empty {display:none}
+#nameClear {display:block;margin:auto;background:none;border:0;color:#c8d6ef;font-size:14px}
+#nameForm .choices {margin:18px 0 0}
+.profile-link {width:100%;text-align:left;margin-bottom:14px;color:var(--cyan);overflow-wrap:anywhere}
+
+/* Portrait playfield and thumb controls */
+@media (max-width:760px) and (orientation:portrait) {
+    body {
+        --control-height:clamp(68px,11dvh,104px);
+        --control-bottom:calc(clamp(14px,6dvh,58px) + env(safe-area-inset-bottom));
+        --field-clearance:max(214px, 2 * (var(--control-height) + var(--control-bottom)));
+        min-height:100dvh;
+        padding:14px 8px calc(12px + env(safe-area-inset-bottom));
+    }
+    canvas {
+        width:min(calc(100vw - 16px), 100dvh);
+        margin-top:clamp(18px,calc(41dvh - 37vw - 72px),22dvh);
+    }
+    canvas:hover {transform:none}
+    body[data-state="playing"] .glass-ui {display:none}
+    body:is([data-state="playing"],[data-state="paused"]) {
+        justify-content:center;
+        padding-block:0;
+    }
+    body[data-state="paused"] .glass-ui {
+        position:absolute;
+        top:max(6px,env(safe-area-inset-top));
+        margin:0;
+        padding-block:4px;
+    }
+    body:is([data-state="playing"],[data-state="paused"]) canvas {
+        margin:0 0 42px;
+        width:min(calc(100vw - 12px),calc((100dvh - var(--field-clearance))*1.36));
+    }
+    #controls {
+        position:fixed;
+        bottom:var(--control-bottom);
+        width:calc(100vw - 24px);
+        gap:8px;
+        margin:0;
+    }
+    #controls button {
+        min-height:var(--control-height);
+        border-radius:18px;
+        padding-inline:3px;
+        font-size:clamp(14px,4vw,22px);
+    }
+    #controls #pause {flex:1.2;font-size:clamp(11px,3.1vw,15px)}
+    #controls button:disabled {opacity:.5}
+    #message {font-size:14px}
+    body[data-state="playing"] #message {
+        position:fixed;
+        top:max(12px,env(safe-area-inset-top));
+        pointer-events:none;
+    }
+}

@@ -62,7 +62,8 @@ const server = createServer(async (req,res) => {
        !['easy','normal','hard'].includes(difficulty))return reply(400);
     if(req.method==='GET')return reply(200,top.all(mode,difficulty));
     if(!Number.isSafeInteger(score)||score<1||score>(mode==='time'?433:999999))return reply(400);
-    const player='DINO-'+randomBytes(3).toString('hex').toUpperCase();
+    if(data.name && (typeof data.name!=='string' || !/^[A-Za-z0-9ぁ-ゖァ-ヺー々一-鿿_-]{1,12}$/.test(data.name)))return reply(400);
+    const player=data.name||'DINO-'+randomBytes(3).toString('hex').toUpperCase();
     add.run(mode,difficulty,player,score);
     trim.run(mode,difficulty,mode,difficulty);
     reply(201,{player});

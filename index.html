@@ -35,6 +35,23 @@
         <div id="menuNotice" role="status"></div>
     </dialog>
 
+    <dialog id="profile" aria-labelledby="profileTitle">
+        <form id="nameForm">
+            <h2 id="profileTitle" tabindex="-1" autofocus></h2>
+            <p id="profileHint"></p>
+            <label for="runnerName" id="nameLabel"></label>
+            <input id="runnerName" type="text" maxlength="12" autocomplete="off"
+                autocapitalize="none" spellcheck="false" aria-describedby="nameHelp nameError">
+            <small id="nameHelp"></small>
+            <p id="nameError" role="alert"></p>
+            <div class="choices">
+                <button id="nameSkip" type="button"></button>
+                <button id="nameSave" type="submit" class="cta"></button>
+            </div>
+            <button id="nameClear" type="button" hidden></button>
+        </form>
+    </dialog>
+
     <canvas
         id="gameCanvas"
         width="600"

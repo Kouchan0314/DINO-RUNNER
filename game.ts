@@ -246,9 +246,12 @@ function drawStageNotification():void {
     let slide=1;if(elapsed<STAGE_NOTIFICATION_ENTER)slide=elapsed/STAGE_NOTIFICATION_ENTER;
     if(stageNotificationTimer<STAGE_NOTIFICATION_EXIT)slide=stageNotificationTimer/STAGE_NOTIFICATION_EXIT;
     slide=Math.max(0,Math.min(1,slide));const eased=1-Math.pow(1-slide,3);
-    const w=220,h=28,x=canvas.width/2-w/2,y=canvas.height+10+(154-(canvas.height+10))*eased;
+    const w=portrait?310:220,h=portrait?36:28,x=canvas.width/2-w/2;
+    const target=portrait?393:154;
+    const y=canvas.height+10+(target-canvas.height-10)*eased;
     ctx.save();ctx.fillStyle="rgba(15,15,20,.78)";ctx.fillRect(x,y,w,h);ctx.fillStyle="#ffd43b";ctx.fillRect(x,y,4,h);
     ctx.fillStyle="#fff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold 12px Arial";
+    if(portrait)ctx.font="bold 18px Arial";
     ctx.fillText(`${tr("ステージ","STAGE")} ${stage.number} — ${stage.name[language]}`,canvas.width/2,y+h/2);ctx.restore();
 }
 
@@ -283,6 +286,61 @@ const achievementPrevBtn:Button={x:35,y:188,width:80,height:25},achievementBackB
 // UTILITY
 // ======================================================
 
+// Portrait has a taller drawing surface. Physics, spawn positions and the
+// desktop layout keep their original 600 × 220 coordinates.
+const baseHeight=220;
+const portraitQuery=matchMedia("(max-width:760px) and (orientation:portrait)");
+let portrait=portraitQuery.matches;
+const compactButtons=[
+    [easyBtn, normalBtn, hardBtn],
+    [shopPrevBtn, shopNextBtn],
+    [achievementPrevBtn, achievementNextBtn]
+].flat().map(button=>({button,original:{...button}}));
+
+function resizeGame(){
+    portrait=portraitQuery.matches;
+    canvas.height=portrait?baseHeight*2:baseHeight;
+    for(const {button,original} of compactButtons)Object.assign(button,original);
+    if(portrait){
+        [easyBtn,normalBtn,hardBtn].forEach((b,i)=>Object.assign(b,{x:215,y:76+i*48,width:170,height:37}));
+        shopPrevBtn.x=164;
+        shopNextBtn.x=381;
+        achievementPrevBtn.x=115;
+        achievementNextBtn.x=405;
+    }
+    if(gameState==="playing")drawGameScene();
+    else redrawCurrentMenu();
+}
+
+function menuTransform(){
+    if(!portrait)return;
+    const scale=gameState==="achievements"?1.5:gameState==="help"?1.7:1.84;
+    ctx.setTransform(scale,0,0,scale,canvas.width/2*(1-scale),(canvas.height-baseHeight*scale)/2);
+}
+
+// Magnify the runner and nearby obstacles equally. Beyond the collision zone
+// compress only the empty distance, keeping the far edge visible at x = 600.
+function spriteTransform(x:number){
+    if(!portrait)return;
+    const zoom=1.8;
+    const player=dino.x+15;
+    const screenPlayer=mode==="boss"?185:103;
+    const near=player+55;
+    const remaining=canvas.width-near;
+    const extra=Math.max(0,x-near);
+    const compression=screenPlayer+zoom*(canvas.width-player)-canvas.width;
+    const shift=compression*extra*extra/(extra+60)*(remaining+60)/(remaining*remaining);
+    ctx.setTransform(zoom,0,0,zoom,screenPlayer-player*zoom-shift,GROUND_Y*(2-zoom));
+}
+
+function canvasAction(clientX:number,clientY:number){
+    canvas.focus({preventScroll:true});
+    const r=canvas.getBoundingClientRect();
+    const point=new DOMPoint((clientX-r.left)*canvas.width/r.width,(clientY-r.top)*canvas.height/r.height);
+    const local=point.matrixTransform(ctx.getTransform().inverse());
+    handlePointer(local.x,local.y);
+}
+
 const random=(min:number,max:number)=>Math.random()*(max-min)+min;
 function isInsideButton(x:number,y:number,b:Button){return x>=b.x&&x<=b.x+b.width&&y>=b.y&&y<=b.y+b.height;}
 function rectCollision(a:{x:number;y:number;width:number;height:number},b:{x:number;y:number;width:number;height:number}){return a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;}
@@ -307,7 +365,7 @@ interface LandscapeLayer { image:HTMLCanvasElement; speed:number; }
 const landscapes = new Map<StageId, LandscapeLayer[]>();
 
 function createLandscape(stage:StageId):LandscapeLayer[] {
-    const w=canvas.width,h=canvas.height;
+    const w=canvas.width,h=baseHeight;
     const layers:LandscapeLayer[]=[];
     // Keep scenery stable across runs and independent of gameplay randomness.
     let seed=314159;
@@ -599,6 +657,7 @@ function createLandscape(stage:StageId):LandscapeLayer[] {
 }
 
 function drawBackground(){
+    ctx.resetTransform();
     const stage=getCurrentStage().id;
     let layers=landscapes.get(stage);
     if(!layers){
@@ -607,7 +666,8 @@ function drawBackground(){
     }
     const w=canvas.width,h=canvas.height;
     for(const {image,speed} of layers){
-        ctx.drawImage(image,distance*speed%w,0,w,h,0,0,w,h);
+        const left=portrait && speed===0 ? 235:0;
+        ctx.drawImage(image,left+distance*speed%w,0,portrait?w/2:w,baseHeight,0,0,w,h);
     }
     if(stage==="snow" || stage==="volcano"){
         const snow=stage==="snow";
@@ -616,7 +676,7 @@ function drawBackground(){
             const t=distance*(.025+.013*(i%4));
             const y=(i*47+t)%GROUND_Y;
             const x=w-((i*83+t*1.3)%w);
-            ctx.fillRect(x,snow?y:GROUND_Y-y,i%3?1:2,2);
+            ctx.fillRect(x,(snow?y:GROUND_Y-y)*(portrait?2:1),i%3?1:2,2);
         }
     }
 }
@@ -835,12 +895,12 @@ function drawRunInfo(){
     ctx.textAlign="center";
     ctx.font="bold 13px Arial";
     const text=labels.join("    ");
-    const width=ctx.measureText(text).width+24;
-    const y=currentAchievementNotification?65:7;
+    const width=Math.min(portrait?178:canvas.width,ctx.measureText(text).width+24);
+    const y=portrait?12:currentAchievementNotification?65:7;
     ctx.fillStyle="#0a1431dc";
     ctx.fillRect((canvas.width-width)/2,y,width,22);
     ctx.fillStyle="#fff";
-    ctx.fillText(text,canvas.width/2,y+16);
+    ctx.fillText(text,canvas.width/2,y+16,width-12);
     ctx.restore();
 }
 
@@ -894,6 +954,88 @@ dock.addEventListener("close",()=>{
     rankingRequest++;
     canvas.focus({preventScroll:true});
 });
+// The browser owns the local name. The optional public profile uses the existing
+// anonymous Firebase account so changing names never rewrites a score.
+const profile=$("profile") as HTMLDialogElement;
+const nameInput=$("runnerName") as HTMLInputElement;
+const namePattern=/^[A-Za-z0-9ぁ-ゖァ-ヺー々一-鿿_-]{1,12}$/;
+let nickname=localStorage.getItem("dinoNickname")||"";
+let syncingName=false;
+function profileButton(){
+    const btn=document.createElement("button");
+    btn.type="button";
+    btn.className="profile-link";
+    btn.textContent=nickname ? tr("ユーザー名　","Name　")+nickname+"  ✎" : tr("ユーザー名を登録","Choose a player name");
+    if(syncingName){
+        btn.textContent=tr("ユーザー名を保存中…","Saving player name…");
+        btn.disabled=true;
+    }
+    btn.onclick=()=>editProfile(false);
+    panel.prepend(btn);
+    if(!syncingName && localStorage.getItem("dinoNamePending")){
+        const warning=document.createElement("p");
+        warning.className="profile-warning";
+        warning.textContent=tr("名前の同期が保留中です。ユーザー名を開いて再保存してください。","Name not synced. Open your name and save again to retry.");
+        btn.after(warning);
+    }
+}
+function editProfile(first:boolean){
+    const online=location.protocol==="https:" || location.protocol==="http:";
+    $("profileTitle").textContent=tr("ユーザー名","Player name");
+    $("profileHint").textContent=online?
+        tr("このブラウザに保存し、ランキングに公開します。本名や連絡先は使わないでください。","Saved in this browser and shown publicly on the leaderboard. Avoid real names and contact details."):
+        tr("このブラウザだけに保存します。","Saved only in this browser.");
+    $("nameLabel").textContent=tr("ニックネーム","Nickname");
+    $("nameHelp").textContent=tr("1〜12文字の日本語・英数字・_・-","1–12 letters (A–Z or Japanese), digits, _ or -");
+    $("nameSkip").textContent=first?tr("あとで","Later"):tr("閉じる","Close");
+    $("nameSave").textContent=online?tr("保存して公開","Save & publish"):tr("保存","Save");
+    $("nameClear").textContent=tr("匿名に戻す","Return to anonymous");
+    $("nameClear").hidden=!nickname && !localStorage.getItem("dinoNamePending");
+    $("nameError").textContent="";
+    nameInput.value=nickname;
+    profile.showModal();
+}
+profile.onclose=()=>{
+    localStorage.setItem("dinoNamePrompted","1");
+    if(!dock.open)canvas.focus({preventScroll:true});
+};
+$("nameSkip").onclick=()=>profile.close();
+$("nameClear").onclick=()=>void saveProfile("");
+$("nameForm").onsubmit=event=>{
+    event.preventDefault();
+    const value=nameInput.value.normalize("NFKC").trim();
+    if(!namePattern.test(value)){
+        $("nameError").textContent=tr("使える文字と長さを確認してください。","Check the allowed characters and length.");
+        nameInput.focus();
+        return;
+    }
+    void saveProfile(value);
+};
+async function saveProfile(value:string){
+    if(syncingName)return;
+    nickname=value;
+    localStorage.setItem("dinoNickname",value);
+    localStorage.setItem("dinoNamePending","1");
+    profile.close();
+    syncingName=true;
+    if(dock.open){
+        panel.querySelector(".profile-link")?.remove();
+        panel.querySelector(".profile-warning")?.remove();
+        profileButton();
+    }
+    try{
+        const board=await getBoard();
+        await board?.saveName?.(value);
+        localStorage.removeItem("dinoNamePending");
+        notifyPlayer(value?tr("保存しました　","Saved　")+value:tr("匿名に戻しました","Anonymous again"));
+    }catch{
+        notifyPlayer(tr("端末に保存しました。オンライン同期は設定から再試行できます。","Saved locally. Retry online sync in Options."));
+    }finally{
+        syncingName=false;
+        if(dock.open)renderPanel();
+    }
+}
+
 function control(action:string,label:string,active=false){
     return `<button data-action="${action}" class="${active?"active":""}" aria-pressed="${active}">${label}</button>`;
 }
@@ -904,6 +1046,7 @@ function syncControls(){
     const playing=gameState==="playing",paused=gameState==="paused";
     $("controls").hidden=!(playing||paused);
     openMenu.hidden=playing;
+    document.body.dataset.state=gameState;
     $("menuLabel").textContent=tr("メニュー","Menu");
     $("closeMenu").setAttribute("aria-label",tr("閉じる","Close"));
     $("jump").textContent=tr("↑ ジャンプ","↑ Jump");
@@ -962,6 +1105,7 @@ function renderPanel(){
     }else{
         renderRanks();
     }
+    if(tab===3 || tab===4)profileButton();
 }
 dock.addEventListener("click",event=>{
     if(event.target===dock){
@@ -1007,6 +1151,7 @@ window.addEventListener("blur",stopDuck);
 let rankingRequest=0;
 type RankRow={player:string,score:number};
 interface Leaderboard {
+    saveName?(name:string):Promise<void>;
     list(mode:Mode,level:Difficulty):Promise<RankRow[]>;
     submit(mode:Mode,level:Difficulty,score:number):Promise<{player:string,improved?:boolean}>;
 }
@@ -1018,7 +1163,7 @@ const serverBoard:Leaderboard={
     },
     async submit(mode,difficulty,score){
         const response=await fetch("/api/scores",{method:"POST",headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({mode,difficulty,score}),signal:AbortSignal.timeout(6000)});
+            body:JSON.stringify({mode,difficulty,score,name:nickname}),signal:AbortSignal.timeout(6000)});
         if(!response.ok)throw Error();
         return response.json();
     }
@@ -1026,6 +1171,11 @@ const serverBoard:Leaderboard={
 let activeBoard:Leaderboard|null=null;
 let boardRequest:Promise<Leaderboard|null>|undefined;
 
+async function getBoard(){
+    boardRequest??=connectBoard();
+    try{return await boardRequest;}
+    catch(error){boardRequest=undefined;throw error;}
+}
 async function connectBoard():Promise<Leaderboard|null>{
     if(!["http:","https:"].includes(location.protocol))return null;
     if(["127.0.0.1","localhost","[::1]"].includes(location.hostname))return serverBoard;
@@ -1052,8 +1202,7 @@ function renderRanks(){
 }
 async function openBoard(id:number){
     try{
-        boardRequest??=connectBoard();
-        activeBoard=await boardRequest;
+        activeBoard=await getBoard();
     }catch{
         boardRequest=undefined;
         showBoardError(id);
@@ -1090,7 +1239,7 @@ async function loadScores(level:Difficulty,id:number){
         const table=$("scores");
         table.replaceChildren();
         if(result?.mode===mode && result.difficulty===level && !result.sent && result.score>0){
-            table.innerHTML=control("submit",tr("直近のスコアを匿名で送信 ","Submit last score anonymously ")+result.score);
+            table.innerHTML=control("submit",tr("直近のスコアを送信 ","Submit last score ")+result.score);
         }
         if(!rows.length)table.append(tr(" まだ記録はありません"," No scores yet"));
         rows.forEach((r,i)=>{
@@ -1107,12 +1256,12 @@ async function submitScore(){
     run.sent=true;
     try{
         const {player,improved}=await activeBoard.submit(run.mode,run.difficulty,run.score);
-        notifyPlayer((improved===false?tr("登録済みのベストを維持 ","Best unchanged "):tr("登録しました ","Submitted "))+player);
+        notifyPlayer((improved===false?tr("登録済みのベストを維持 ","Best unchanged "):tr("登録しました ","Submitted "))+((!localStorage.getItem("dinoNamePending") && nickname)||player));
     }catch{
         run.sent=false;
         notifyPlayer(tr("送信できませんでした","Could not submit score"));
     }
-    if(tab===4 && dock.open && run===result)renderRanks();
+    if(tab===4 && dock.open && run===result)renderPanel();
 }
 
 function getDinoColor(skin:string){
@@ -1146,9 +1295,10 @@ function drawWeather(){
     if(!isNightStage()){
         ctx.globalAlpha=night*.86;
         ctx.fillStyle="#fff9dd";
-        ctx.beginPath();ctx.arc(110,53,13,0,Math.PI*2);ctx.fill();
-        for(let i=0;i<45;i++)ctx.fillRect(i*73%600,i*41%97,1.4,1.4);
+        ctx.beginPath();ctx.arc(110,portrait?106:53,portrait?24:13,0,Math.PI*2);ctx.fill();
+        for(let i=0;i<45;i++)ctx.fillRect(i*73%600,i*41%97*(portrait?2:1),1.4,1.4);
     }
+    if(portrait)ctx.scale(1,2);
     const period=elapsed%30;
     const strength=Math.min(1,Math.max(0,(period-4)/3),Math.max(0,(25-period)/3));
     if(strength>0){
@@ -1182,7 +1332,7 @@ function drawWeather(){
 function drawBoss(){
     if(mode!=="boss")return;
     ctx.save();
-    ctx.translate(dino.x-gap*.9-98,GROUND_Y+Math.sin(distance/15)*2);
+    ctx.translate(dino.x-gap*(portrait ? .45 : .9)-98,GROUND_Y+Math.sin(distance/15)*2);
     ctx.fillStyle="#451d36";
     ctx.fillRect(0,-78,61,68);
     ctx.fillRect(31,-93,49,40);
@@ -1337,13 +1487,73 @@ const difficultyLabels:Record<Difficulty, LocalizedText> = {
     hard:{ja:"むずかしい",en:"HARD"}
 };
 
-function drawHUD(){ctx.fillStyle=getHUDColor();ctx.font="bold 12px Arial";ctx.textAlign="left";ctx.fillText(`${tr("スコア","SCORE")} ${Math.floor(score)}`,12,18);ctx.fillText(`${tr("ベスト","HI")} ${highScore}`,12,34);ctx.textAlign="right";ctx.fillText(`🪙 ${totalCoins}`,canvas.width-12,18);ctx.fillText(difficultyLabels[difficulty][language],canvas.width-12,34);ctx.textAlign="start";}
-function drawHighScoreEffect(){if(highScoreEffectTimer<=0||currentAchievementNotification)return;const a=Math.min(1,highScoreEffectTimer/30);ctx.save();ctx.globalAlpha=a;ctx.fillStyle="#ffd43b";ctx.textAlign="center";ctx.font="bold 18px Arial";ctx.fillText(tr("ハイスコア更新！","NEW HIGH SCORE!"),canvas.width/2,55);ctx.restore();}
+function drawHUD(){
+    ctx.save();
+    ctx.fillStyle=getHUDColor();
+    if(portrait){
+        ctx.fillStyle="rgba(7,16,37,.78)";
+        ctx.fillRect(0,0,canvas.width,67);
+        ctx.fillStyle="#fff";
+    }
+    ctx.font=portrait?"bold 21px Arial":"bold 12px Arial";
+    ctx.textAlign="left";
+    const top=portrait?27:18,bottom=portrait?54:34;
+    ctx.fillText(`${tr("スコア","SCORE")} ${Math.floor(score)}`,12,top);
+    ctx.fillText(`${tr("ベスト","HI")} ${highScore}`,12,bottom);
+    ctx.textAlign="right";
+    ctx.fillText(`🪙 ${totalCoins}`,canvas.width-12,top);
+    ctx.fillText(difficultyLabels[difficulty][language],canvas.width-12,bottom);
+    ctx.restore();
+}
+function drawHighScoreEffect(){
+    if(highScoreEffectTimer<=0||currentAchievementNotification)return;
+    ctx.save();
+    ctx.globalAlpha=Math.min(1,highScoreEffectTimer/30);
+    ctx.fillStyle="#ffd43b";
+    ctx.textAlign="center";
+    ctx.font=portrait?"bold 22px Arial":"bold 18px Arial";
+    ctx.fillText(tr("ハイスコア更新！","NEW HIGH SCORE!"),canvas.width/2,portrait?98:55);
+    ctx.restore();
+}
 function updateHighScoreEffect(frame:number){if(highScoreEffectTimer>0)highScoreEffectTimer=Math.max(0,highScoreEffectTimer-frame);}
 
 function drawGameScene(){
-    drawBackground();drawWeather();drawParticles();drawDino();drawDrop();
-    for(const o of obstacles)o.type==="cactus"?drawCactus(o):drawBird(o);for(const c of coins)drawCoin(c);drawCoinEffects();drawHUD();drawHighScoreEffect();drawAchievementNotification();drawStageNotification();drawRunInfo();
+    drawBackground();
+    drawWeather();
+    spriteTransform(dino.x);
+    drawParticles();
+    drawDino();
+    if(drop){
+        spriteTransform(drop.x);
+        drawDrop();
+    }
+    for(const o of obstacles){
+        spriteTransform(o.x+o.width/2);
+        if(o.type==="cactus")drawCactus(o);
+        else drawBird(o);
+    }
+    for(const c of coins){
+        spriteTransform(c.x+c.width/2);
+        drawCoin(c);
+    }
+    spriteTransform(dino.x);
+    drawCoinEffects();
+    ctx.resetTransform();
+    drawHUD();
+    drawHighScoreEffect();
+    if(portrait){
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0,67,canvas.width,canvas.height-67);
+        ctx.clip();
+        ctx.setTransform(1.3,0,0,1.3,-90,67);
+        if(gameState==="playing")drawAchievementNotification();
+        ctx.restore();
+    }else drawAchievementNotification();
+    if(portrait)ctx.setTransform(1.4,0,0,1.4,-120,0);
+    drawRunInfo();
+    ctx.resetTransform();
+    drawStageNotification();
 }
 
 // ======================================================
@@ -1404,6 +1614,7 @@ function menuBase(){
     drawBackground();
     ctx.fillStyle=isNightStage() ? "rgba(15,18,37,.32)" : "rgba(255,255,255,.18)";
     ctx.fillRect(0,0,canvas.width,canvas.height);
+    menuTransform();
 }
 function menuTitle(text:string, y:number, size:number) {
     ctx.fillStyle=getHUDColor();
@@ -1462,6 +1673,7 @@ function drawPauseMenu(){
     drawGameScene();
     ctx.fillStyle="rgba(0,0,0,.55)";
     ctx.fillRect(0,0,canvas.width,canvas.height);
+    menuTransform();
     ctx.fillStyle="#fff";
     ctx.textAlign="center";
     ctx.font="bold 24px Arial";
@@ -1529,6 +1741,7 @@ function drawHelpMenu(){
     if(helpOrigin==="settings"){drawBackground();}else drawGameScene();
     ctx.fillStyle="rgba(0,0,0,.84)";
     ctx.fillRect(0,0,canvas.width,canvas.height);
+    menuTransform();
     ctx.textAlign="center";
     const c=getControllerHelpText();
     function line(y:number,text:string,color="#fff",font="12px Arial"){
@@ -1594,30 +1807,30 @@ function drawResultPanel(offsetY=0){
     ctx.textAlign="center";
     ctx.fillStyle="#fff";
     ctx.font="bold 23px Arial";
-    ctx.fillText(tr("リザルト","RESULTS"),canvas.width/2,py+28);
+    ctx.fillText(tr("リザルト","RESULTS"),canvas.width/2,py+25);
     ctx.font="bold 16px Arial";
-    ctx.fillText(`${tr("スコア","SCORE")} ${lastResultScore}`,canvas.width/2,py+53);
+    ctx.fillText(`${tr("スコア","SCORE")} ${lastResultScore}`,canvas.width/2,py+48);
     ctx.fillStyle=isNewHighScore?"#ffd43b":"#aaa";
     ctx.font=isNewHighScore?"bold 13px Arial":"12px Arial";
     const best=isNewHighScore ? tr("✨ ハイスコア更新！ ✨","✨ NEW HIGH SCORE! ✨") : `${tr("ハイスコア","HIGH SCORE")} ${highScore}`;
-    ctx.fillText(best,canvas.width/2,py+73);
+    ctx.fillText(best,canvas.width/2,py+66);
     ctx.fillStyle="#ffd43b";
     ctx.font="bold 12px Arial";
-    ctx.fillText(`${tr("所持コイン","COINS")} 🪙 ${totalCoins}`,canvas.width/2,py+93);
+    ctx.fillText(`${tr("所持コイン","COINS")} 🪙 ${totalCoins}`,canvas.width/2,py+84);
     ctx.fillStyle="#fff";
-    ctx.fillText(tr("ランキング","TOP SCORES"),canvas.width/2,py+111);
+    ctx.fillText(tr("ランキング","TOP SCORES"),canvas.width/2,py+102);
     ctx.font="10px Arial";
     for(let i=0;i<3;i++){
         const rank=tr(`${i+1}位`,`#${i+1}`);
-        ctx.fillText(`${rank}　${ranking[i] ?? "---"}`,canvas.width/2,py+125+i*11);
+        ctx.fillText(`${rank}　${ranking[i] ?? "---"}`,canvas.width/2,py+116+i*11);
     }
     button({...retryBtn,y:retryBtn.y+offsetY},tr("リトライ","RETRY"),"#28a745");
     button({...resultHomeBtn,y:resultHomeBtn.y+offsetY},tr("ホーム","HOME"),"#6c757d");
     ctx.restore();
 }
-function drawGameOver(){drawGameScene();ctx.fillStyle="rgba(0,0,0,.58)";ctx.fillRect(0,0,canvas.width,canvas.height);drawResultPanel();drawControllerSelection();}
+function drawGameOver(){drawGameScene();ctx.fillStyle="rgba(0,0,0,.58)";ctx.fillRect(0,0,canvas.width,canvas.height);menuTransform();drawResultPanel();drawControllerSelection();}
 function startResultAnimation(){resultAnimation=0;resultAnimationRunning=true;resultAnimationLastTime=performance.now();requestAnimationFrame(animateResult);}
-function animateResult(time:number){if(!resultAnimationRunning||gameState!=="gameover")return;const delta=Math.min(time-resultAnimationLastTime,40);resultAnimationLastTime=time;resultAnimation+=delta/RESULT_ANIMATION_DURATION;if(resultAnimation>=1){resultAnimation=1;resultAnimationRunning=false;}const eased=1-Math.pow(1-resultAnimation,3),offsetY=(1-eased)*canvas.height;drawGameScene();ctx.fillStyle=`rgba(0,0,0,${.58*eased})`;ctx.fillRect(0,0,canvas.width,canvas.height);drawResultPanel(offsetY);if(resultAnimationRunning)requestAnimationFrame(animateResult);else drawGameOver();}
+function animateResult(time:number){if(!resultAnimationRunning||gameState!=="gameover")return;const delta=Math.min(time-resultAnimationLastTime,40);resultAnimationLastTime=time;resultAnimation+=delta/RESULT_ANIMATION_DURATION;if(resultAnimation>=1){resultAnimation=1;resultAnimationRunning=false;}const eased=1-Math.pow(1-resultAnimation,3),offsetY=(1-eased)*canvas.height;drawGameScene();ctx.fillStyle=`rgba(0,0,0,${.58*eased})`;ctx.fillRect(0,0,canvas.width,canvas.height);menuTransform();drawResultPanel(offsetY);if(resultAnimationRunning)requestAnimationFrame(animateResult);else drawGameOver();}
 
 // ======================================================
 // START / GAME OVER
@@ -1634,7 +1847,7 @@ function gameOver(){if(gameState!=="playing")return;lastResultScore=Math.floor(s
 // ======================================================
 
 window.addEventListener("keydown",(e)=>{
-    if(dock.open || e.target===openMenu)return;
+    if(profile.open || dock.open || e.target===openMenu)return;
     if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();
     if(e.code==="Escape"){
         if(gameState==="playing"){soundButton();stopDuck();gameState="paused";resetControllerSelection();drawPauseMenu();return;}
@@ -1663,10 +1876,19 @@ function handlePointer(mx:number,my:number){
     if(gameState==="gameover"){if(resultAnimationRunning)return;if(isInsideButton(mx,my,retryBtn)){soundButton();startGame(difficulty);}else if(isInsideButton(mx,my,resultHomeBtn)){soundButton();gameState="home";resetControllerSelection();drawHome();}return;}
     if(gameState==="playing"){jump();return;}
     if(gameState==="paused"){if(isInsideButton(mx,my,resumeBtn))resumeGameFromController();else if(isInsideButton(mx,my,pauseHomeBtn)){soundButton();gameState="home";resetControllerSelection();drawHome();}else if(isInsideButton(mx,my,pauseHelpBtn)){soundButton();openHelp("pause");}return;}
-    if(gameState==="help"){if(mx<canvas.width*.3){changeHelpPage(-1);return;}if(mx>canvas.width*.7){changeHelpPage(1);return;}if(my>185)closeHelp();}
+    if(gameState==="help"){
+        const edge=canvas.width*(portrait ? .4 : .3);
+        if(mx<edge)changeHelpPage(-1);
+        else if(mx>canvas.width-edge)changeHelpPage(1);
+        else if(my>185)closeHelp();
+    }
 }
-canvas.addEventListener("click",(e)=>{canvas.focus();const r=canvas.getBoundingClientRect();handlePointer((e.clientX-r.left)*(canvas.width/r.width),(e.clientY-r.top)*(canvas.height/r.height));});
-canvas.addEventListener("touchstart",(e)=>{e.preventDefault();canvas.focus();const t=e.touches[0];if(!t)return;const r=canvas.getBoundingClientRect();handlePointer((t.clientX-r.left)*(canvas.width/r.width),(t.clientY-r.top)*(canvas.height/r.height));},{passive:false});
+canvas.addEventListener("click",e=>canvasAction(e.clientX,e.clientY));
+canvas.addEventListener("touchstart",e=>{
+    e.preventDefault();
+    const t=e.touches[0];
+    if(t)canvasAction(t.clientX,t.clientY);
+},{passive:false});
 
 // ======================================================
 // GAMEPAD
@@ -1695,8 +1917,8 @@ function updateGamepad(){
     syncControls();
     const gps=navigator.getGamepads?navigator.getGamepads():[];let g:Gamepad|null=null;for(const p of gps)if(p){g=p;break;}
     if(!g){controllerConnected=false;previousPadButtons=[];requestAnimationFrame(updateGamepad);return;}
-    if(dock.open){
-        if(padPressed(g,PAD_BACK))dock.close();
+    if(profile.open || dock.open){
+        if(padPressed(g,PAD_BACK))(profile.open?profile:dock).close();
         previousPadButtons=g.buttons.map(b=>b.pressed);
         requestAnimationFrame(updateGamepad);
         return;
@@ -1828,4 +2050,7 @@ checkCoinAchievements();checkSkinAchievements();
 achievementQueue=[];currentAchievementNotification=null;achievementNotificationTimer=0;
 syncControls();
 requestAnimationFrame(updateGamepad);
-drawHome();
+portraitQuery.addEventListener("change",resizeGame);
+resizeGame();
+
+if(!nickname && !localStorage.getItem("dinoNamePrompted"))editProfile(true);
