@@ -1028,6 +1028,7 @@ let boardRequest:Promise<Leaderboard|null>|undefined;
 
 async function connectBoard():Promise<Leaderboard|null>{
     if(!["http:","https:"].includes(location.protocol))return null;
+    if(["127.0.0.1","localhost","[::1]"].includes(location.hostname))return serverBoard;
     const response=await fetch("./firebase-config.json",{cache:"no-cache",signal:AbortSignal.timeout(5000)});
     if(!response.ok && response.status!==404)throw Error();
     const config=response.ok?await response.json():{};
