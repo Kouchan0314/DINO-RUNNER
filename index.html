@@ -19,9 +19,21 @@
 
 <body>
 
-    <div class="glass-ui">
+    <header class="glass-ui">
         <h1>DINO RUNNER</h1>
-    </div>
+        <button id="openMenu" aria-haspopup="dialog" aria-controls="dock">
+            <span aria-hidden="true">☰</span> <span id="menuLabel">メニュー</span>
+        </button>
+    </header>
+
+    <dialog id="dock" aria-labelledby="menuLabel">
+        <div class="menu-top">
+            <nav id="tabs"></nav>
+            <button id="closeMenu" aria-label="閉じる">×</button>
+        </div>
+        <div id="panel"></div>
+        <div id="menuNotice" role="status"></div>
+    </dialog>
 
     <canvas
         id="gameCanvas"
@@ -35,10 +47,6 @@
         <button id="duck"></button>
         <button id="pause"></button>
         <button id="jump"></button>
-    </section>
-    <section id="dock">
-        <nav id="tabs"></nav>
-        <div id="panel"></div>
     </section>
     <div id="message" role="status"></div>
 

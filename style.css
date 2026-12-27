@@ -357,14 +357,33 @@ canvas:focus-visible {
     font-size:14px;
 }
 #controls, #tabs, .choices { display:flex; gap:7px }
+#openMenu {
+    position:absolute;
+    right:14px;
+    top:50%;
+    transform:translateY(-50%);
+    color:var(--cyan);
+    font-size:14px;
+    padding:0 12px;
+}
 #dock {
+    margin:auto;
+    padding:0;
+    max-height:90dvh;
+    max-width:calc(100vw - 20px);
+    color:var(--text-main);
     border:1px solid #ffffff20;
-    background:#0b1128e8;
+    background:#0b1128;
     border-radius:18px;
-    overflow:hidden;
+    overflow:auto;
+    overscroll-behavior:contain;
     box-shadow:0 16px 48px #02041c55;
 }
-#tabs { background:#171e3a; padding:6px; gap:3px }
+#dock::backdrop { background:#03071cbb; backdrop-filter:blur(5px) }
+.menu-top { display:flex; align-items:center; background:#171e3a; padding:6px; gap:6px; position:sticky; top:0 }
+#tabs { flex:1; gap:3px }
+#closeMenu { font-size:24px; width:42px; line-height:1; padding:0; color:#fff }
+#menuNotice:not(:empty) { color:var(--cyan); padding:0 12px 12px; text-align:center }
 button, select {
     font:inherit;
     font-weight:650;
@@ -410,7 +429,6 @@ canvas { touch-action:none }
 }
 @media(max-height:510px) and (orientation:landscape){
     body {padding:4px}
-    .glass-ui {display:none}
     canvas {width:min(94vw,calc((100dvh - 98px)*2.72));margin:3px 0}
     #controls {margin-top:5px}
 }
@@ -422,4 +440,19 @@ canvas { touch-action:none }
     .choices:has([data-action^="mode"]) {display:grid;grid-template-columns:repeat(6,1fr)}
     .choices [data-action^="mode"] {grid-column:span 2}
     .choices [data-action="mode-practice"],.choices [data-action="mode-boss"] {grid-column:span 3}
+}
+
+@media (max-width:760px){
+    .glass-ui {display:flex; align-items:center; justify-content:space-between; gap:4px}
+    .glass-ui h1 {font-size:clamp(18px,5.7vw,35px);letter-spacing:.05em}
+    #openMenu {position:static; transform:none; padding:0 8px; font-size:12px; white-space:nowrap}
+    .glass-ui:has(#openMenu[hidden]) {justify-content:center;min-height:74px}
+}
+@media (max-height:510px) and (orientation:landscape){
+    .glass-ui {display:flex;align-items:center;justify-content:space-between;padding:2px 12px;margin:0;min-height:48px}
+    .glass-ui h1 {font-size:20px}
+    .glass-ui:has(#openMenu[hidden]) {display:none}
+    body:has(#openMenu:not([hidden])) canvas {
+        width:min(94vw,calc((100dvh - 136px)*2.72))
+    }
 }

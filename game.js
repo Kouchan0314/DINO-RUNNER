@@ -737,9 +737,13 @@ function saveProgress() {
 }
 let noticeTimer = 0;
 function notifyPlayer(text) {
-    $("message").textContent = text;
+    const target = dock.open ? $("menuNotice") : $("message");
+    target.textContent = text;
     clearTimeout(noticeTimer);
-    noticeTimer = window.setTimeout(() => $("message").textContent = "", 3200);
+    noticeTimer = window.setTimeout(() => {
+        $("message").textContent = "";
+        $("menuNotice").textContent = "";
+    }, 3200);
 }
 function progress(key) {
     if (mode === "practice")
@@ -947,7 +951,21 @@ function musicTick() {
 // ======================================================
 let tab = 0;
 let lastView = "";
-const dock = $("dock"), panel = $("panel"), tabs = $("tabs");
+const dock = $("dock");
+const panel = $("panel"), tabs = $("tabs"), openMenu = $("openMenu");
+openMenu.onclick = () => {
+    if (gameState === "playing")
+        return;
+    renderPanel();
+    dock.showModal();
+    dock.scrollTop = 0;
+};
+$("closeMenu").onclick = () => dock.close();
+dock.addEventListener("close", () => {
+    $("menuNotice").textContent = "";
+    rankingRequest++;
+    canvas.focus({ preventScroll: true });
+});
 function control(action, label, active = false) {
     return `<button data-action="${action}" class="${active ? "active" : ""}" aria-pressed="${active}">${label}</button>`;
 }
@@ -958,7 +976,9 @@ function syncControls() {
     lastView = state;
     const playing = gameState === "playing", paused = gameState === "paused";
     $("controls").hidden = !(playing || paused);
-    dock.hidden = playing;
+    openMenu.hidden = playing;
+    $("menuLabel").textContent = tr("メニュー", "Menu");
+    $("closeMenu").setAttribute("aria-label", tr("閉じる", "Close"));
     $("jump").textContent = tr("↑ ジャンプ", "↑ Jump");
     $("duck").textContent = tr("↓ しゃがむ", "↓ Duck");
     $("pause").textContent = paused ? tr("再開", "Resume") : tr("一時停止", "Pause");
@@ -972,9 +992,10 @@ function syncControls() {
             tab = 2;
         if (gameState === "gameover")
             tab = 1;
-        if (gameState === "home" && tab !== 4)
+        if (gameState === "home")
             tab = 0;
-        renderPanel();
+        if (dock.open)
+            renderPanel();
     }
 }
 function renderPanel() {
@@ -1027,12 +1048,20 @@ function renderPanel() {
     }
 }
 dock.addEventListener("click", event => {
-    if (!(event.target instanceof HTMLButtonElement))
+    if (event.target === dock) {
+        const bounds = dock.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right ||
+            event.clientY < bounds.top || event.clientY > bounds.bottom)
+            dock.close();
         return;
-    const [action, value] = (event.target.dataset.action || "").split("-");
+    }
+    if (!(event.target instanceof HTMLButtonElement) || !event.target.dataset.action)
+        return;
+    const [action, value] = event.target.dataset.action.split("-");
     if (action === "level")
         return;
     if (action === "start" && (gameState === "home" || gameState === "difficulty")) {
+        dock.close();
         startGame(value);
         canvas.focus({ preventScroll: true });
         canvas.scrollIntoView({ block: "nearest" });
@@ -1826,6 +1855,8 @@ function gameOver() { if (gameState !== "playing")
 // INPUT
 // ======================================================
 window.addEventListener("keydown", (e) => {
+    if (dock.open || e.target === openMenu)
+        return;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code))
         e.preventDefault();
     if (e.code === "Escape") {
@@ -2242,6 +2273,13 @@ function updateGamepad() {
     if (!g) {
         controllerConnected = false;
         previousPadButtons = [];
+        requestAnimationFrame(updateGamepad);
+        return;
+    }
+    if (dock.open) {
+        if (padPressed(g, PAD_BACK))
+            dock.close();
+        previousPadButtons = g.buttons.map(b => b.pressed);
         requestAnimationFrame(updateGamepad);
         return;
     }
